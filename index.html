@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Texture Baker — seamless tiles, normal &amp; roughness maps</title>
+<meta name="description" content="Turn any photo into a seamless tileable texture with normal, roughness and AO maps. Runs entirely in your browser.">
+<style>
+:root{--bg:#0d1117;--panel:#161c24;--panel2:#1c242f;--line:#2a3542;--txt:#e8eef4;--mut:#93a5b5;--acc:#ffb454;--acc2:#7fd4ff}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font:15px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;overscroll-behavior:none}
+#app{display:flex;flex-direction:column;height:100dvh}
+header{display:flex;align-items:center;gap:.5rem;padding:.45rem .7rem;border-bottom:1px solid var(--line);background:rgba(13,17,23,.96);flex:none}
+header h1{font-size:1rem;margin:0;letter-spacing:.02em;white-space:nowrap}
+header h1 span{color:var(--acc)}
+#status{color:var(--mut);font-size:.78rem;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+button,select{font:inherit;color:var(--txt);background:var(--panel2);border:1px solid var(--line);border-radius:999px;padding:.42rem .75rem;min-height:38px;cursor:pointer}
+button:active{transform:scale(.97)}
+button.on{background:var(--acc);color:#241503;border-color:var(--acc);font-weight:700}
+button.primary{background:var(--acc);color:#241503;border-color:var(--acc);font-weight:700}
+main{flex:1;min-height:0;display:flex;gap:.6rem;padding:.6rem;align-items:stretch;justify-content:center}
+#tileWrap{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:.4rem;align-items:center}
+#tileBox{position:relative;flex:1;min-height:0;width:100%;display:flex;align-items:center;justify-content:center}
+#tile{max-width:100%;max-height:100%;aspect-ratio:1;border-radius:10px;border:1px solid var(--line);background:#000;box-shadow:0 8px 30px rgba(0,0,0,.45)}
+#dropHint{position:absolute;inset:auto .6rem .6rem auto;background:rgba(0,0,0,.55);color:#dbe7f2;font-size:.72rem;padding:.25rem .55rem;border-radius:999px;pointer-events:none}
+main.dragover #tile{outline:3px dashed var(--acc);outline-offset:-6px}
+.seg{display:flex;gap:.3rem;flex-wrap:wrap;justify-content:center}
+.seg button{min-height:34px;padding:.28rem .65rem;font-size:.85rem}
+#side{flex:none;width:min(300px,38vw);display:flex;flex-direction:column;gap:.5rem;min-height:0;overflow-y:auto;scrollbar-width:thin}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:.5rem}
+.card h2{font-size:.72rem;margin:0 0 .4rem;color:var(--mut);text-transform:uppercase;letter-spacing:.09em;font-weight:700}
+#lit{width:min(100%,36dvh);margin:0 auto;aspect-ratio:1;display:block;border-radius:8px;background:radial-gradient(circle at 50% 42%,#232e3b,#0a0e13 75%)}
+#thumbs{display:grid;grid-template-columns:1fr 1fr;gap:.45rem}
+.thumb{text-align:center;font-size:.7rem;color:var(--mut)}
+.thumb canvas{width:100%;aspect-ratio:1;display:block;border-radius:7px;border:1px solid var(--line);background:#000;cursor:pointer}
+.thumb.sel canvas{outline:2px solid var(--acc)}
+/* compact bottom HUD */
+#hud{flex:none;background:rgba(18,24,32,.98);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+#tabs{display:flex;gap:.3rem;padding:.45rem .6rem 0;align-items:center}
+#tabs button{flex:1;min-height:38px;font-size:.9rem}
+#collapse{flex:none;width:44px}
+#panel{padding:.55rem .8rem .7rem;max-height:34dvh;overflow:auto}
+#hud.closed #panel{display:none}
+.row{display:flex;align-items:center;gap:.6rem;margin:.42rem 0}
+.row label{flex:none;width:8.2em;font-size:.85rem;color:var(--mut)}
+.row output{flex:none;width:3.2em;text-align:right;font-variant-numeric:tabular-nums;font-size:.85rem}
+.row input[type=range]{flex:1;min-width:0;accent-color:var(--acc);height:32px}
+.row .seg{justify-content:flex-start}
+.check{display:flex;align-items:center;gap:.45rem;font-size:.88rem;min-height:38px;cursor:pointer}
+.check input{width:20px;height:20px;accent-color:var(--acc)}
+.note{color:var(--mut);font-size:.78rem;margin:.3rem 0 0}
+.dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:.45rem;margin-top:.45rem}
+.dl button{min-height:46px;border-radius:12px}
+@media (max-width:640px){
+  main{flex-direction:column;padding:.5rem;gap:.45rem}
+  #tileWrap{flex:1 1 auto;min-height:0}
+  #side{width:100%;flex-direction:row;align-items:stretch}
+  #side .card{flex:1;min-width:0}
+  #thumbs{grid-template-columns:repeat(4,1fr)}
+  #side .card.maps{flex:1.6}
+  header h1{font-size:.92rem}
+  .row label{width:6.4em}
+  .card .row label{width:5.2em;font-size:.78rem}
+  .card .row output{width:2.4em;font-size:.78rem}
+}
+</style>
+</head>
+<body>
+<div id="app">
+<header>
+  <h1>Texture <span>Baker</span></h1>
+  <div id="status">Sample stone loaded — drop a photo anywhere, or upload.</div>
+  <button id="sampleBtn" type="button">Sample</button>
+  <button id="uploadBtn" class="primary" type="button">Upload photo</button>
+  <input id="file" type="file" accept="image/*" hidden>
+</header>
+
+<main id="stage">
+  <section id="tileWrap">
+    <div id="tileBox">
+      <canvas id="tile" width="720" height="720" aria-label="Tile preview"></canvas>
+      <div id="dropHint">drop image to replace</div>
+    </div>
+    <div class="seg" id="tileSeg" role="group" aria-label="Tile repeat">
+      <button data-n="1" type="button">1×1</button>
+      <button data-n="2" class="on" type="button">2×2</button>
+      <button data-n="3" type="button">3×3</button>
+    </div>
+  </section>
+
+  <aside id="side">
+    <div class="card">
+      <h2>Lit preview</h2>
+      <canvas id="lit" width="300" height="300" aria-label="Lit sphere preview"></canvas>
+      <div class="seg" style="margin-top:.45rem" id="litSeg">
+        <button data-m="sphere" class="on" type="button">Sphere</button>
+        <button data-m="plane" type="button">Plane</button>
+      </div>
+      <div class="row"><label for="light">Light angle</label><input id="light" type="range" min="-180" max="180" value="-35"><output id="lightOut">-35°</output></div>
+    </div>
+    <div class="card maps">
+      <h2>Maps — tap to tile-view</h2>
+      <div id="thumbs">
+        <div class="thumb sel" data-map="diffuse"><canvas width="160" height="160"></canvas>Diffuse</div>
+        <div class="thumb" data-map="normal"><canvas width="160" height="160"></canvas>Normal</div>
+        <div class="thumb" data-map="roughness"><canvas width="160" height="160"></canvas>Roughness</div>
+        <div class="thumb" data-map="ao"><canvas width="160" height="160"></canvas>AO / cavity</div>
+      </div>
+    </div>
+  </aside>
+</main>
+
+<footer id="hud">
+  <nav id="tabs">
+    <button data-tab="tile" class="on" type="button">Seamless</button>
+    <button data-tab="normal" type="button">Normal</button>
+    <button data-tab="rough" type="button">Rough / AO</button>
+    <button data-tab="export" type="button">Export</button>
+    <button id="collapse" type="button" aria-label="Collapse controls">▾</button>
+  </nav>
+  <div id="panel">
+    <section data-pane="tile">
+      <div class="row"><label>Mode</label>
+        <div class="seg" id="modeSeg">
+          <button data-m="offset" class="on" type="button">Offset blend</button>
+          <button data-m="mirror" type="button">Mirror</button>
+          <button data-m="none" type="button">Off</button>
+        </div>
+      </div>
+      <div class="row"><label for="feather">Feather</label><input id="feather" type="range" min="5" max="100" value="55"><output id="featherOut">55%</output></div>
+      <p class="note">Offset blend shifts the photo half a tile and cross-fades the seams away — feather sets how wide that fade is. Mirror kaleidoscopes the image (perfect edges, visible symmetry). The photo is centre-cropped square.</p>
+    </section>
+
+    <section data-pane="normal" hidden>
+      <div class="row"><label for="nStrength">Strength</label><input id="nStrength" type="range" min="0" max="400" value="160"><output id="nStrengthOut">1.6</output></div>
+      <div class="row"><label>Height from</label>
+        <label class="check"><input id="hInvert" type="checkbox"> Invert (dark = high)</label>
+        <label class="check"><input id="flipG" type="checkbox"> Flip green (DirectX)</label>
+      </div>
+      <p class="note">Sobel gradient of the diffuse luminance, sampled wrap-around so the normal map tiles too. Green-up (OpenGL) unless flipped.</p>
+    </section>
+
+    <section data-pane="rough" hidden>
+      <div class="row"><label for="rContrast">Contrast</label><input id="rContrast" type="range" min="0" max="300" value="110"><output id="rContrastOut">1.1</output></div>
+      <div class="row"><label for="rLevel">Level</label><input id="rLevel" type="range" min="-60" max="60" value="8"><output id="rLevelOut">+8</output></div>
+      <div class="row"><label>Roughness</label>
+        <label class="check"><input id="rInvert" type="checkbox" checked> Invert (dark = rough)</label>
+      </div>
+      <div class="row"><label for="aoStrength">AO strength</label><input id="aoStrength" type="range" min="0" max="300" value="120"><output id="aoStrengthOut">1.2</output></div>
+      <p class="note">Roughness is remapped luminance. AO/cavity darkens creases: blurred height minus local height, plus fine cavity detail.</p>
+    </section>
+
+    <section data-pane="export" hidden>
+      <div class="row"><label>Size</label>
+        <div class="seg" id="sizeSeg">
+          <button data-s="512" type="button">512</button>
+          <button data-s="1024" class="on" type="button">1024</button>
+          <button data-s="2048" type="button">2048</button>
+        </div>
+        <span class="note" id="sizeNote">PNG, square, tileable.</span>
+      </div>
+      <div class="dl">
+        <button data-dl="diffuse" class="primary" type="button">⬇ Diffuse</button>
+        <button data-dl="normal" type="button">⬇ Normal</button>
+        <button data-dl="roughness" type="button">⬇ Roughness</button>
+        <button data-dl="ao" type="button">⬇ AO</button>
+      </div>
+    </section>
+  </div>
+</footer>
+</div>
+
+<script>
+"use strict";
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const clamp=(v,a=0,b=1)=>v<a?a:v>b?b:v;
+const smooth=t=>{t=clamp(t);return t*t*(3-2*t)};
+
+const state={
+  size:1024, mode:"offset", feather:.55,
+  nStrength:1.6, hInvert:false, flipG:false,
+  rContrast:1.1, rLevel:.08, rInvert:true, aoStrength:1.2,
+  tiles:2, viewMap:"diffuse", litMode:"sphere", light:-35,
+  sourceName:"sample-stone"
+};
+let source=null;            // HTMLCanvasElement | HTMLImageElement (square-cropped on bake)
+const maps={};              // kind -> canvas at state.size
+let bakeTimer=null, baking=false;
+
+function mkCanvas(s){const c=document.createElement("canvas");c.width=c.height=s;return c}
+
+/* ---------- synthetic sample: fbm value-noise stone ---------- */
+function makeSample(size=1024){
+  let seed=1234567; const rnd=()=> (seed=(seed*1103515245+12345)&0x7fffffff)/0x7fffffff;
+  const grids=[];
+  for(const cells of [4,8,16,32,64,128]){
+    const g=new Float32Array((cells+1)*(cells+1));
+    for(let i=0;i<g.length;i++)g[i]=rnd();
+    grids.push({cells,g});
+  }
+  const noise=(x,y)=>{ // x,y in 0..1, wrap-sampled grids => tileable-ish source
+    let v=0,amp=.5,tot=0;
+    for(const {cells,g} of grids){
+      const fx=x*cells, fy=y*cells, ix=Math.floor(fx), iy=Math.floor(fy);
+      const tx=smooth(fx-ix), ty=smooth(fy-iy), w=cells+1;
+      const a=g[iy*w+ix], b=g[iy*w+((ix+1)%cells)], c=g[((iy+1)%cells)*w+ix], d=g[((iy+1)%cells)*w+((ix+1)%cells)];
+      v+=amp*((a+(b-a)*tx)+((c+(d-c)*tx)-(a+(b-a)*tx))*ty); tot+=amp; amp*=.55;
+    }
+    return v/tot;
+  };
+  const c=mkCanvas(size), ctx=c.getContext("2d"), img=ctx.createImageData(size,size), d=img.data;
+  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+    const u=x/size, v=y/size;
+    const n=noise(u,v), n2=noise((u+.37)%1,(v+.61)%1);
+    // cracked stone: ridged noise darkens into creases
+    const ridge=1-Math.abs(2*n-1), crack=Math.pow(ridge,6);
+    let h=clamp(.25+.85*n-.55*crack);
+    const warm=.85+.3*n2;
+    const i=(y*size+x)*4;
+    d[i]  =clamp(h*1.06*warm)*255;
+    d[i+1]=clamp(h*.97)*255;
+    d[i+2]=clamp(h*.86/warm)*255;
+    d[i+3]=255;
+  }
+  ctx.putImageData(img,0,0);
+  return c;
+}
+
+/* ---------- bake pipeline ---------- */
+function sourceSquare(S){
+  const c=mkCanvas(S), ctx=c.getContext("2d");
+  const sw=source.width, sh=source.height, side=Math.min(sw,sh);
+  ctx.drawImage(source,(sw-side)/2,(sh-side)/2,side,side,0,0,S,S);
+  return c;
+}
+function seamless(src,S){
+  if(state.mode==="none")return src;
+  const out=mkCanvas(S), ctx=out.getContext("2d");
+  if(state.mode==="mirror"){
+    const h=S/2;
+    ctx.drawImage(src,0,0,h,h);
+    ctx.save();ctx.translate(S,0);ctx.scale(-1,1);ctx.drawImage(src,0,0,h,h);ctx.restore();
+    ctx.save();ctx.translate(0,S);ctx.scale(1,-1);ctx.drawImage(src,0,0,h,h);ctx.restore();
+    ctx.save();ctx.translate(S,S);ctx.scale(-1,-1);ctx.drawImage(src,0,0,h,h);ctx.restore();
+    return out;
+  }
+  // offset blend: base = shifted-by-half (seams at centre cross),
+  // overlay original with alpha 1 at centre -> 0 at edges, feather = falloff width.
+  const sctx=src.getContext("2d",{willReadFrequently:true});
+  const sd=sctx.getImageData(0,0,S,S).data;
+  const img=ctx.createImageData(S,S), od=img.data, half=S>>1;
+  const f=Math.max(.02,state.feather);           // feather fraction of half-size
+  for(let y=0;y<S;y++){
+    const dy=Math.abs(y/S-.5)*2;                 // 0 centre, 1 edge
+    const oy=(y+half)%S;
+    for(let x=0;x<S;x++){
+      const dx=Math.abs(x/S-.5)*2;
+      const dist=Math.max(dx,dy);                // square falloff keeps corners honest
+      const a=smooth((1-dist)/f);                // 1 near centre, 0 at/beyond feather band
+      const i=(y*S+x)*4, j=(oy*S+((x+half)%S))*4;
+      od[i]  =sd[j]  +(sd[i]  -sd[j])  *a;
+      od[i+1]=sd[j+1]+(sd[i+1]-sd[j+1])*a;
+      od[i+2]=sd[j+2]+(sd[i+2]-sd[j+2])*a;
+      od[i+3]=255;
+    }
+  }
+  ctx.putImageData(img,0,0);
+  return out;
+}
+function heightField(diffuse,S){
+  const d=diffuse.getContext("2d",{willReadFrequently:true}).getImageData(0,0,S,S).data;
+  const h=new Float32Array(S*S);
+  for(let i=0,p=0;i<h.length;i++,p+=4){
+    let l=(.2126*d[p]+.7152*d[p+1]+.0722*d[p+2])/255;
+    h[i]=state.hInvert?1-l:l;
+  }
+  return h;
+}
+function normalMap(h,S){
+  const c=mkCanvas(S), ctx=c.getContext("2d"), img=ctx.createImageData(S,S), d=img.data;
+  const s=state.nStrength, at=(x,y)=>h[((y+S)%S)*S+((x+S)%S)];
+  for(let y=0;y<S;y++)for(let x=0;x<S;x++){
+    const dx=(at(x+1,y-1)+2*at(x+1,y)+at(x+1,y+1))-(at(x-1,y-1)+2*at(x-1,y)+at(x-1,y+1));
+    const dy=(at(x-1,y+1)+2*at(x,y+1)+at(x+1,y+1))-(at(x-1,y-1)+2*at(x,y-1)+at(x+1,y-1));
+    let nx=-dx*s, ny=dy*s;                        // ny: image-y down -> tangent y up
+    if(state.flipG)ny=-ny;
+    const inv=1/Math.hypot(nx,ny,1), i=(y*S+x)*4;
+    d[i]=(nx*inv*.5+.5)*255; d[i+1]=(ny*inv*.5+.5)*255; d[i+2]=(inv*.5+.5)*255; d[i+3]=255;
+  }
+  ctx.putImageData(img,0,0); return c;
+}
+function roughMap(h,S){
+  const c=mkCanvas(S), ctx=c.getContext("2d"), img=ctx.createImageData(S,S), d=img.data;
+  for(let i=0,p=0;i<h.length;i++,p+=4){
+    let v=state.hInvert?1-h[i]:h[i];              // back to luminance
+    if(state.rInvert)v=1-v;
+    v=clamp((v-.5)*state.rContrast+.5+state.rLevel)*255;
+    d[p]=d[p+1]=d[p+2]=v; d[p+3]=255;
+  }
+  ctx.putImageData(img,0,0); return c;
+}
+function boxBlurWrap(h,S,r){
+  const tmp=new Float32Array(S*S), out=new Float32Array(S*S), w=2*r+1;
+  for(let y=0;y<S;y++){let acc=0;const row=y*S;
+    for(let x=-r;x<=r;x++)acc+=h[row+((x+S)%S)];
+    for(let x=0;x<S;x++){tmp[row+x]=acc/w;acc+=h[row+((x+r+1)%S)]-h[row+((x-r+S)%S)];}}
+  for(let x=0;x<S;x++){let acc=0;
+    for(let y=-r;y<=r;y++)acc+=tmp[((y+S)%S)*S+x];
+    for(let y=0;y<S;y++){out[y*S+x]=acc/w;acc+=tmp[((y+r+1)%S)*S+x]-tmp[((y-r+S)%S)*S+x];}}
+  return out;
+}
+function aoMap(h,S){
+  const blur=boxBlurWrap(h,S,Math.max(2,Math.round(S/48)));
+  const c=mkCanvas(S), ctx=c.getContext("2d"), img=ctx.createImageData(S,S), d=img.data;
+  const at=(x,y)=>h[((y+S)%S)*S+((x+S)%S)], s=state.aoStrength;
+  for(let y=0;y<S;y++)for(let x=0;x<S;x++){
+    const i=y*S+x;
+    const crease=Math.max(0,blur[i]-h[i]);                       // below surroundings
+    const lap=(at(x-1,y)+at(x+1,y)+at(x,y-1)+at(x,y+1))/4-h[i]; // fine cavity
+    const v=clamp(1-(crease*2.6+Math.max(0,lap)*3.2)*s)*255;
+    const p=i*4; d[p]=d[p+1]=d[p+2]=v; d[p+3]=255;
+  }
+  ctx.putImageData(img,0,0); return c;
+}
+
+function bake(){
+  if(!source||baking)return; baking=true;
+  const t0=performance.now(), S=state.size;
+  maps.diffuse=seamless(sourceSquare(S),S);
+  const h=heightField(maps.diffuse,S);
+  maps.normal=normalMap(h,S);
+  maps.roughness=roughMap(h,S);
+  maps.ao=aoMap(h,S);
+  drawTile(); drawThumbs(); drawLit();
+  baking=false;
+  $("#status").textContent=`${state.sourceName} · ${S}×${S} · ${state.mode} · baked in ${Math.round(performance.now()-t0)} ms`;
+}
+function schedule(){clearTimeout(bakeTimer);bakeTimer=setTimeout(bake,90)}
+
+/* ---------- previews ---------- */
+function drawTile(){
+  const c=$("#tile"), ctx=c.getContext("2d"), n=state.tiles, cell=c.width/n;
+  const src=maps[state.viewMap]; if(!src)return;
+  ctx.imageSmoothingEnabled=true;
+  for(let y=0;y<n;y++)for(let x=0;x<n;x++)ctx.drawImage(src,x*cell,y*cell,cell,cell);
+  if(n>1){ctx.strokeStyle="rgba(255,180,84,.35)";ctx.lineWidth=1;
+    for(let i=1;i<n;i++){ctx.beginPath();ctx.moveTo(i*cell,0);ctx.lineTo(i*cell,c.height);ctx.stroke();
+      ctx.beginPath();ctx.moveTo(0,i*cell);ctx.lineTo(c.width,i*cell);ctx.stroke();}}
+}
+function drawThumbs(){
+  $$("#thumbs .thumb").forEach(t=>{
+    const c=t.querySelector("canvas"), src=maps[t.dataset.map];
+    if(src)c.getContext("2d").drawImage(src,0,0,c.width,c.height);
+    t.classList.toggle("sel",t.dataset.map===state.viewMap);
+  });
+}
+/* per-pixel lit sphere/plane using diffuse+normal+roughness */
+let litCache=null;
+function drawLit(){
+  const c=$("#lit"), ctx=c.getContext("2d"), W=c.width, H=c.height;
+  if(!maps.diffuse)return;
+  const S=state.size;
+  if(!litCache||litCache.S!==S||litCache.src!==maps.diffuse){
+    const grab=k=>maps[k].getContext("2d",{willReadFrequently:true}).getImageData(0,0,S,S).data;
+    litCache={S,src:maps.diffuse,diff:grab("diffuse"),norm:grab("normal"),rough:grab("roughness")};
+  }
+  const {diff,norm,rough}=litCache;
+  const img=ctx.createImageData(W,H), out=img.data;
+  const az=state.light*Math.PI/180, el=.65;
+  const L=[Math.sin(az)*Math.cos(el),Math.sin(el),Math.cos(az)*Math.cos(el)];
+  const sample=(arr,u,v)=>{const x=((Math.floor(u*S)%S)+S)%S,y=((Math.floor(v*S)%S)+S)%S;return (y*S+x)*4};
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+    const p=(y*W+x)*4; out[p+3]=255;
+    let u,v,base; // base = geometric normal
+    if(state.litMode==="sphere"){
+      const nx=(x/W)*2-1, ny=1-(y/H)*2, r2=nx*nx+ny*ny;
+      if(r2>1){out[p]=out[p+1]=out[p+2]=0;out[p+3]=0;continue}
+      const nz=Math.sqrt(1-r2); base=[nx,ny,nz];
+      u=.5+Math.atan2(nx,nz)/Math.PI; v=.5-Math.asin(Math.max(-1,Math.min(1,ny)))/Math.PI;
+      u*=2; v*=2;
+    }else{ base=[0,0,1]; u=x/W*2; v=y/H*2; }
+    const di=sample(diff,u,v), ni=sample(norm,u,v), ri=sample(rough,u,v);
+    // tangent frame: T=(1,0,0)ish, B=(0,1,0)ish, N=base — good enough for preview
+    let tx=norm[ni]/255*2-1, ty=norm[ni+1]/255*2-1, tz=norm[ni+2]/255*2-1;
+    if(state.flipG)ty=-ty;
+    let N=[base[0]+tx*.85, base[1]+ty*.85, base[2]*tz];
+    const nl=Math.hypot(...N)||1; N=N.map(v=>v/nl);
+    const diffL=Math.max(0,N[0]*L[0]+N[1]*L[1]+N[2]*L[2]);
+    const Hv=[L[0],L[1],L[2]+1], hl=Math.hypot(...Hv);
+    const spec=Math.pow(Math.max(0,(N[0]*Hv[0]+N[1]*Hv[1]+N[2]*Hv[2])/hl),8+ (1-rough[ri]/255)*90)
+               *(1-rough[ri]/255)*.8;
+    const amb=.16, k=amb+diffL*.95;
+    out[p]  =clamp(diff[di]/255*k+spec)*255;
+    out[p+1]=clamp(diff[di+1]/255*k+spec)*255;
+    out[p+2]=clamp(diff[di+2]/255*k+spec)*255;
+  }
+  ctx.putImageData(img,0,0);
+}
+
+/* ---------- export ---------- */
+function download(kind){
+  const c=maps[kind]; if(!c)return;
+  c.toBlob(b=>{
+    const a=document.createElement("a");
+    a.href=URL.createObjectURL(b);
+    a.download=`${state.sourceName}_${kind}_${state.size}.png`;
+    a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+  },"image/png");
+}
+
+/* ---------- input ---------- */
+function loadFile(file){
+  if(!file||!/^image\//.test(file.type))return;
+  const url=URL.createObjectURL(file), img=new Image();
+  img.onload=()=>{source=img;state.sourceName=file.name.replace(/\.[^.]+$/,"").replace(/[^\w-]+/g,"-")||"texture";
+    URL.revokeObjectURL(url);bake();};
+  img.onerror=()=>{$("#status").textContent="Could not read that image."};
+  img.src=url;
+}
+$("#uploadBtn").onclick=()=>$("#file").click();
+$("#file").onchange=e=>loadFile(e.target.files[0]);
+$("#sampleBtn").onclick=()=>{source=makeSample(1024);state.sourceName="sample-stone";bake()};
+const stage=$("#stage");
+["dragenter","dragover"].forEach(ev=>stage.addEventListener(ev,e=>{e.preventDefault();stage.classList.add("dragover")}));
+["dragleave","drop"].forEach(ev=>stage.addEventListener(ev,e=>{e.preventDefault();stage.classList.remove("dragover")}));
+stage.addEventListener("drop",e=>loadFile(e.dataTransfer.files[0]));
+addEventListener("paste",e=>{const f=e.clipboardData&&e.clipboardData.files[0];if(f)loadFile(f)});
+
+/* ---------- controls ---------- */
+function seg(id,fn){$(id).addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;
+  $$(id+" button").forEach(x=>x.classList.toggle("on",x===b));fn(b)})}
+seg("#tileSeg",b=>{state.tiles=+b.dataset.n;drawTile()});
+seg("#litSeg",b=>{state.litMode=b.dataset.m;drawLit()});
+seg("#modeSeg",b=>{state.mode=b.dataset.m;schedule()});
+seg("#sizeSeg",b=>{state.size=+b.dataset.s;litCache=null;schedule()});
+$$("#thumbs .thumb").forEach(t=>t.onclick=()=>{state.viewMap=t.dataset.map;drawTile();drawThumbs()});
+
+function slider(id,out,fmt,fn){const el=$(id);const upd=()=>{$(out).textContent=fmt(+el.value);fn(+el.value)};
+  el.addEventListener("input",()=>{upd();schedule()});upd()}
+slider("#feather","#featherOut",v=>v+"%",v=>state.feather=v/100);
+slider("#nStrength","#nStrengthOut",v=>(v/100).toFixed(1),v=>state.nStrength=v/100);
+slider("#rContrast","#rContrastOut",v=>(v/100).toFixed(1),v=>state.rContrast=v/100);
+slider("#rLevel","#rLevelOut",v=>(v>=0?"+":"")+v,v=>state.rLevel=v/100);
+slider("#aoStrength","#aoStrengthOut",v=>(v/100).toFixed(1),v=>state.aoStrength=v/100);
+$("#light").addEventListener("input",e=>{state.light=+e.target.value;
+  $("#lightOut").textContent=state.light+"°";drawLit()});
+$("#hInvert").onchange=e=>{state.hInvert=e.target.checked;schedule()};
+$("#flipG").onchange=e=>{state.flipG=e.target.checked;schedule()};
+$("#rInvert").onchange=e=>{state.rInvert=e.target.checked;schedule()};
+$$("[data-dl]").forEach(b=>b.onclick=()=>download(b.dataset.dl));
+
+$("#tabs").addEventListener("click",e=>{
+  const b=e.target.closest("button"); if(!b)return;
+  if(b.id==="collapse"){const hud=$("#hud");hud.classList.toggle("closed");
+    b.textContent=hud.classList.contains("closed")?"▴":"▾";return}
+  $$("#tabs button[data-tab]").forEach(x=>x.classList.toggle("on",x===b));
+  $$("#panel [data-pane]").forEach(p=>p.hidden=p.dataset.pane!==b.dataset.tab);
+  $("#hud").classList.remove("closed"); $("#collapse").textContent="▾";
+});
+
+/* ---------- test hooks ---------- */
+function edgeContinuity(kind="diffuse"){
+  const c=maps[kind],S=c.width,d=c.getContext("2d",{willReadFrequently:true}).getImageData(0,0,S,S).data;
+  let seam=0,inner=0,n=0;
+  const px=(x,y)=>{const i=(y*S+x)*4;return[d[i],d[i+1],d[i+2]]};
+  const dist=(a,b)=>Math.abs(a[0]-b[0])+Math.abs(a[1]-b[1])+Math.abs(a[2]-b[2]);
+  for(let i=0;i<S;i+=4){
+    seam+=dist(px(S-1,i),px(0,i))+dist(px(i,S-1),px(i,0));
+    inner+=dist(px(S/2-1,i),px(S/2,i))+dist(px(i,S/2-1),px(i,S/2));
+    n+=2;
+  }
+  return {seamMean:+(seam/n).toFixed(2),innerMean:+(inner/n).toFixed(2)};
+}
+window.__tb={state,maps,bake,edgeContinuity,
+  setSourceCanvas(c,name){source=c;state.sourceName=name||"test";bake()},
+  exportDataURL:kind=>maps[kind].toDataURL("image/png")};
+
+source=makeSample(1024);
+bake();
+</script>
+</body>
+</html>
