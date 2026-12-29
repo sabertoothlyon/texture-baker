@@ -6,9 +6,9 @@
 <title>Texture Baker — seamless tiles, normal &amp; roughness maps</title>
 <meta name="description" content="Turn any photo into a seamless tileable texture with normal, roughness and AO maps. Runs entirely in your browser.">
 <style>
-:root{--bg:#0d1117;--panel:#161c24;--panel2:#1c242f;--line:#2a3542;--txt:#e8eef4;--mut:#93a5b5;--acc:#ffb454;--acc2:#7fd4ff}
+:root{--bg:#050911;--panel:#0a1424;--panel2:#0d1a30;--line:rgba(0,240,255,.28);--txt:#e6f6ff;--mut:#8fb8cc;--acc:#ffaa00;--acc2:#00f0ff}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font:15px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;overscroll-behavior:none}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font:15px/1.4 "Rajdhani",system-ui,sans-serif;overscroll-behavior:none}
 #app{display:flex;flex-direction:column;height:100dvh}
 header{display:flex;align-items:center;gap:.5rem;padding:.45rem .7rem;border-bottom:1px solid var(--line);background:rgba(13,17,23,.96);flex:none}
 header h1{font-size:1rem;margin:0;letter-spacing:.02em;white-space:nowrap}
@@ -63,8 +63,26 @@ main.dragover #tile{outline:3px dashed var(--acc);outline-offset:-6px}
   .card .row label{width:5.2em;font-size:.78rem}
   .card .row output{width:2.4em;font-size:.78rem}
 }
+
+/* ===== SiOV theme (native) ===== */
+:root{--siov-bg:#050911;--siov-panel:#0a1424;--siov-panel2:#0d1a30;--siov-cyan:#00f0ff;--siov-orange:#ffaa00;--siov-ink:#e6f6ff;--siov-mut:#8fb8cc;--siov-line:rgba(0,240,255,.28)}
+body{background-color:#050911;background-image:linear-gradient(rgba(0,240,255,.045) 1px,transparent 1px),linear-gradient(90deg,rgba(0,240,255,.045) 1px,transparent 1px),radial-gradient(1000px 520px at 85% -10%,rgba(0,240,255,.10),transparent 60%),linear-gradient(180deg,#081a33,#050911 340px);background-size:28px 28px,28px 28px,auto,auto;color:#e6f6ff;font-family:"Rajdhani",system-ui,sans-serif}
+body::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:9998;background:repeating-linear-gradient(0deg,rgba(0,240,255,.025) 0 1px,transparent 1px 3px)}
+h1,h2,h3,header h1,.stage-head h1{font-family:"Orbitron","Rajdhani",sans-serif;text-transform:uppercase;letter-spacing:.06em}
+h1 span,h2{color:#00f0ff}
+header,.topbar{border-bottom:1px solid rgba(0,240,255,.28)}
+button,.btn,select,label.btn{font-family:"Rajdhani",sans-serif;font-weight:600;letter-spacing:.04em;text-transform:uppercase;background:#0d1a30;color:#e6f6ff;border:1px solid rgba(0,240,255,.4);border-radius:2px;clip-path:polygon(8px 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%,0 8px)}
+button:hover,.btn:hover{border-color:#00f0ff;box-shadow:0 0 12px rgba(0,240,255,.25)}
+button.on,button.primary,.btn.primary,.tab[aria-selected="true"]{background:#ffaa00;color:#1a1000;border-color:#ffaa00;font-weight:700}
+.btn.aqua{background:#00f0ff;color:#00222a;border-color:#00f0ff}
+.card,.stage,.panel,.swatch,.harm .card,.tabs{border:1px solid rgba(0,240,255,.28);border-radius:2px;clip-path:polygon(12px 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%,0 12px)}
+.chip,.tag,#status,#stats,.meta .sub{font-family:"Share Tech Mono",monospace}
+input[type=range]{accent-color:#00f0ff}
+:focus-visible{outline:2px solid #00f0ff;outline-offset:2px}
+::selection{background:rgba(0,240,255,.35)}
+@media(max-width:520px){#tabs{gap:.25rem;padding:.4rem .4rem 0}#tabs button{min-width:0;padding:.3rem .15rem;font-size:.76rem;letter-spacing:.02em}#collapse{width:36px;flex:none}#status{display:none}header{gap:.35rem;padding:.4rem .5rem}header h1{font-size:.82rem}header button{padding:.35rem .5rem}}
 </style>
-</head>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Rajdhani:wght@400;500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet"></head>
 <body>
 <div id="app">
 <header>
